@@ -1,0 +1,39 @@
+
+go.property("money", 100)
+
+local REGISTER_TILE = hash("register_tile")
+local NEW_DAY = hash("new_day")
+local ADD_MONEY = hash("add_money")
+local SUBTRACT_MONEY = hash("subtract_money")
+
+function init(self)
+	self.day = 1
+	self.all_tiles = { }
+
+	msg.post("player#game_gui", "update_day_text", { day = self.day })
+	msg.post("player#game_gui", "update_money_text", { money = self.money })
+end
+
+local function new_day (self)
+	self.day = self.day + 1
+
+	for i = 1, #self.all_tiles do
+		msg.post(self.all_tiles[i], "new_day")
+	end
+
+	msg.post("player#game_gui", "update_day_text", { day = self.day })
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == REGISTER_TILE then
+		table.insert(self.all_tiles, sender)
+	elseif message_id == NEW_DAY then
+		new_day(self)
+	elseif message_id == ADD_MONEY then
+		self.money = self.money + message.amount
+		msg.post("player#game_gui", "update_money_text", { money = self.money })
+	elseif message_id == SUBTRACT_MONEY then
+		self.money = self.money - message.amount
+		msg.post("player#game_gui", "update_money_text", { money = self.money })
+	end
+end

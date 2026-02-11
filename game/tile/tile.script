@@ -1,0 +1,122 @@
+
+local DAYS_TO_GROW_WHEAT = 3
+local WHEAT_SEED_PRICE = 10
+local WHEAT_SELL_PRICE = 30
+
+local INTERACT = hash("interact")
+local NEW_DAY = hash("new_day")
+
+function init(self)
+	msg.post("game#game", "register_tile")
+	msg.post("#crop_sprite", "disable")
+
+	self.current_crop = nil
+	self.growth_progress = 0
+	self.tilled = false
+	self.watered = false
+end
+
+-- update ground sprite based on tile state
+local function update_ground_sprite (self)
+	local sprite_name = "tile_grass"
+
+	if self.tilled then
+		if self.watered then
+			sprite_name = "tile_tilled_watered"
+		else
+			sprite_name = "tile_tilled_normal"
+		end
+	end
+	
+	sprite.play_flipbook("#ground_sprite", sprite_name)
+end
+
+-- display the current growth progress sprite
+local function update_crop_sprite (self)
+	local index = self.grow_progress
+
+	if index > DAYS_TO_GROW_WHEAT then
+		index = DAYS_TO_GROW_WHEAT
+	end
+
+	local sprite_name = "crop_" .. self.current_crop .. "_" .. index
+	sprite.play_flipbook("#crop_sprite", sprite_name)
+end
+
+local function till (self)
+	self.tilled = true
+	update_ground_sprite(self)
+end
+
+-- called when we want to plant a new crop
+local function plant_crop (self)
+	-- return if we do not have enough money
+	if go.get("game#game", "money") < WHEAT_SEED_PRICE then
+		return
+	end
+
+	self.current_crop = "wheat"
+	self.grow_progress = 0
+	msg.post("#crop_sprite", "enable")
+	msg.post("game#game", "subtract_money", { amount = WHEAT_SEED_PRICE })
+	update_crop_sprite(self)
+end
+
+-- add/remove water from the tile
+local function toggle_watered (self, watered)
+	self.watered = watered
+	update_ground_sprite(self)
+end
+
+-- called when we want to harvest and sell the crop
+local function harvest (self)
+	self.current_crop = nil
+	self.grow_progress = 0
+	msg.post("#crop_sprite", "disable")
+	msg.post("game#game", "add_money", { amount = WHEAT_SELL_PRICE })
+end
+
+-- returns true if we can harvest the crop
+local function can_harvest (self)
+	if self.current_crop == nil then
+		return false
+	end
+
+	return self.grow_progress >= DAYS_TO_GROW_WHEAT
+end
+
+-- called every new day
+local function new_day (self)
+	if self.current_crop ~= nil then
+		if self.watered then
+			self.grow_progress = self.grow_progress + 1
+		end
+
+		update_crop_sprite(self)
+	else
+		self.tilled = false
+	end
+
+	toggle_watered(self, false)
+end
+
+-- called when we interact with the tile
+local function interact (self)
+	if self.tilled == false then
+		till(self)
+	elseif self.current_crop == nil then
+		plant_crop(self)
+	elseif can_harvest(self) then
+		harvest(self)
+	else
+		toggle_watered(self, true)
+	end
+end
+
+function on_message(self, message_id, message, sender)
+	if message_id == INTERACT then
+		interact(self)
+	elseif message_id == NEW_DAY then
+		new_day(self)
+	end
+end
